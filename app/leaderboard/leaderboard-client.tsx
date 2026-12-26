@@ -28,7 +28,11 @@ type Round = {
 
 type Filter = "All" | "Top 5" | "Top 3";
 
-export default function LeaderboardClient() {
+export default function LeaderboardClient({
+  competitionId,
+}: {
+  competitionId?: number;
+}) {
   const supabaseClient = getSupabase();
 
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
@@ -54,7 +58,9 @@ export default function LeaderboardClient() {
 
     async function loadLeaderboard() {
       // A hidden competition can be seen only by an admin.
-      const { data: isHidden } = await supabase.rpc("newest_is_hidden");
+      const { data: isHidden } = competitionId
+        ? { data: false }
+        : await supabase.rpc("newest_is_hidden");
       if (isHidden) {
         const { data: isAdmin } = await supabase.rpc("is_admin");
         setHidden(isAdmin ? "admin" : "public");
@@ -69,7 +75,7 @@ export default function LeaderboardClient() {
 
       let current;
       try {
-        current = await getCompetition(supabase);
+        current = await getCompetition(supabase, competitionId);
       } catch (err) {
         setError((err as Error).message);
         setLoading(false);
@@ -173,7 +179,7 @@ export default function LeaderboardClient() {
       clearInterval(timer);
       void supabase.removeChannel(channel);
     };
-  }, [supabaseClient]);
+  }, [supabaseClient, competitionId]);
 
   const selectedRoundInfo = rounds.find(
     (round) => round.id === selectedRound

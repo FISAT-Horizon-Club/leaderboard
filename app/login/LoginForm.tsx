@@ -9,7 +9,7 @@ const inputClass =
 
 export default function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -25,6 +25,9 @@ export default function LoginForm() {
     }
 
     setPending(true);
+    // Supabase needs an email, so the username "team" becomes "team@ldboard.test".
+    const name = username.trim();
+    const email = name.includes("@") ? name : `${name}@ldboard.test`;
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setPending(false);
 
@@ -42,17 +45,17 @@ export default function LoginForm() {
       )}
 
       <div className="space-y-1">
-        <label htmlFor="email" className="text-sm font-medium">
-          Email
+        <label htmlFor="username" className="text-sm font-medium">
+          Username or email
         </label>
         <input
-          id="email"
-          name="email"
-          type="email"
+          id="username"
+          name="username"
+          type="text"
           autoComplete="username"
           required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
           className={inputClass}
         />
       </div>
