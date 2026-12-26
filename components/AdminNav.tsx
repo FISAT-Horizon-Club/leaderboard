@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 const links = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/setup", label: "Setup" },
+  { href: "/admin/scoring", label: "Scoring" },
   { href: "/leaderboard", label: "Leaderboard" },
 ] as const;
 
@@ -59,3 +60,4 @@ function ResetCompetitionButton() {
     </button>
   );
 }
+
