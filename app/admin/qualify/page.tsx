@@ -11,7 +11,7 @@ export default function AdminQualifyPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Qualify</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Check a round’s rankings, then send the top teams through. In the final, this picks the winners.
+          Check a round’s rankings, then choose who goes through. In the final, this picks the winners.
         </p>
       </div>
       <QualifyPanel />

@@ -31,12 +31,29 @@ async function loadOverview(): Promise<Overview> {
 export default function Dashboard() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     loadOverview()
       .then(setOverview)
       .catch((error: Error) => setError(error.message));
   }, []);
+
+  async function setVisible(competition: Competition, isPublic: boolean) {
+    setSaving(true);
+    const { data, error } = await getSupabase()!
+      .from("competitions")
+      .update({ is_public: isPublic })
+      .eq("id", competition.id)
+      .select("id");
+    setSaving(false);
+    if (error || data.length === 0) {
+      return setError(error?.message ?? "Nothing changed. Check that you’re logged in as an admin.");
+    }
+    setOverview(
+      (old) => old && { ...old, competition: { ...old.competition, is_public: isPublic } },
+    );
+  }
 
   if (error) {
     return (
@@ -73,6 +90,7 @@ export default function Dashboard() {
     { label: "Status", value: finished ? "Finished" : "Active" },
     { label: "Current round", value: round ? `${round.name} (${round.position} of ${rounds.length})` : "-" },
     { label: "Teams scored in this round", value: `${scored} of ${current.length}` },
+    { label: "Public leaderboard", value: competition.is_public ? "Visible to everyone" : "Hidden" },
   ];
 
   return (
@@ -89,12 +107,22 @@ export default function Dashboard() {
         ))}
       </dl>
 
-      <Link
-        href={next.href}
-        className="inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-      >
-        Next: {next.label}
-      </Link>
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href={next.href}
+          className="inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+        >
+          Next: {next.label}
+        </Link>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => setVisible(competition, !competition.is_public)}
+          className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium transition-colors hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800"
+        >
+          {competition.is_public ? "Hide leaderboard" : "Show leaderboard"}
+        </button>
+      </div>
 
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Rounds</h2>
@@ -108,7 +136,9 @@ export default function Dashboard() {
                 key={r.id}
                 className="space-y-1 rounded-lg border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900"
               >
-                <p className="font-medium">{r.name}</p>
+                <p className="font-medium">
+                  {r.name} {r.is_locked && <span className="text-zinc-500">(locked)</span>}
+                </p>
                 <p className="text-zinc-600 dark:text-zinc-400">
                   {teams.length === 0 ? "No teams yet" : `${teams.length} teams`}
                 </p>
