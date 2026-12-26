@@ -37,6 +37,7 @@ export default function LeaderboardClient() {
   const [selectedRound, setSelectedRound] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>("All");
   const [loading, setLoading] = useState(Boolean(supabaseClient));
+  const [hidden, setHidden] = useState<"no" | "admin" | "public">("no");
   const [error, setError] = useState(
     supabaseClient ? "" : "Supabase is not configured."
   );
@@ -52,6 +53,20 @@ export default function LeaderboardClient() {
     const supabase = supabaseClient;
 
     async function loadLeaderboard() {
+      // A hidden competition can be seen only by an admin.
+      const { data: isHidden } = await supabase.rpc("newest_is_hidden");
+      if (isHidden) {
+        const { data: isAdmin } = await supabase.rpc("is_admin");
+        setHidden(isAdmin ? "admin" : "public");
+        if (!isAdmin) {
+          setRows([]);
+          setLoading(false);
+          return;
+        }
+      } else {
+        setHidden("no");
+      }
+
       let current;
       try {
         current = await getCompetition(supabase);
@@ -149,8 +164,13 @@ export default function LeaderboardClient() {
         }
       });
 
+    // Also check every 15 seconds, in case the live connection drops
+    // or the admin hides or shows the leaderboard.
+    const timer = setInterval(() => void loadLeaderboard(), 15000);
+
     // Remove the subscription when the page component unmounts.
     return () => {
+      clearInterval(timer);
       void supabase.removeChannel(channel);
     };
   }, [supabaseClient]);
@@ -174,6 +194,18 @@ export default function LeaderboardClient() {
     return roundRows;
   }, [rows, selectedRound, filter]);
 
+  if (hidden === "public") {
+    return (
+      <div className="space-y-2">
+        <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
+        <p className="text-zinc-600 dark:text-zinc-400">
+          The results are hidden for now. This page will update when they are
+          published.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <main className="space-y-6">
       <div className="space-y-1">
@@ -193,6 +225,12 @@ export default function LeaderboardClient() {
           {realtimeStatus}
         </p>
       </div>
+
+      {hidden === "admin" && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          Hidden from the public. Only admins can see this.
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700">

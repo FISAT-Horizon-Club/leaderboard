@@ -9,6 +9,7 @@ type Round = {
   position: number;
   name: string;
   qualify_count: number | null;
+  is_locked: boolean;
 };
 
 type Team = {
@@ -67,6 +68,7 @@ export default function ScoringPage() {
   const [teamId, setTeamId] = useState("");
 
   const [marks, setMarks] = useState<Record<number, string>>({});
+  const [remark, setRemark] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -103,6 +105,7 @@ export default function ScoringPage() {
   function clearScores() {
     setTeamId("");
     setMarks({});
+    setRemark("");
     setEditing(false);
     setDirty(false);
     setError("");
@@ -159,7 +162,7 @@ export default function ScoringPage() {
 
     clearScores();
 
-    if (!value) return;
+    if (!value || !round) return;
 
     setLoading(true);
 
@@ -177,6 +180,15 @@ export default function ScoringPage() {
 
       if (error) throw new Error(error.message);
 
+      const { data: savedRemark, error: remarkError } = await supabase
+        .from("remarks")
+        .select("comment")
+        .eq("team_id", Number(value))
+        .eq("round_id", round.id)
+        .maybeSingle();
+
+      if (remarkError) throw new Error(remarkError.message);
+
       const existing: Record<number, string> = {};
 
       data.forEach((score) => {
@@ -186,6 +198,7 @@ export default function ScoringPage() {
 
       setTeamId(value);
       setMarks(existing);
+      setRemark(savedRemark?.comment ?? "");
       setEditing(data.length > 0);
     } catch (err) {
       setError(errorMessage(err));
@@ -267,6 +280,25 @@ export default function ScoringPage() {
 
       if (error) throw new Error(error.message);
 
+      // An empty remark means there is nothing to keep.
+      const comment = remark.trim();
+      const { error: remarkError } = comment
+        ? await supabase
+            .from("remarks")
+            .upsert(
+              { team_id: Number(teamId), round_id: round.id, comment },
+              { onConflict: "team_id,round_id" }
+            )
+        : await supabase
+            .from("remarks")
+            .delete()
+            .eq("team_id", Number(teamId))
+            .eq("round_id", round.id);
+
+      if (remarkError) {
+        throw new Error("Marks saved, but not the remark: " + remarkError.message);
+      }
+
       setSuccess(
         editing
           ? "Scores updated successfully."
@@ -287,6 +319,7 @@ export default function ScoringPage() {
   );
 
   const busy = loading || saving;
+  const locked = round?.is_locked ?? false;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -360,6 +393,13 @@ export default function ScoringPage() {
         </p>
       )}
 
+      {locked && !loading && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          This round is locked because its teams have already been chosen. To
+          change marks, unlock it on the Qualify page.
+        </p>
+      )}
+
       {round && !loading && !error && teams.length === 0 && (
   <p className="rounded-lg border border-zinc-300 p-5 text-sm dark:border-zinc-700">
     No teams in this round yet.
@@ -423,7 +463,7 @@ export default function ScoringPage() {
                         max={c.max_marks}
                         step="any"
                         required
-                        disabled={saving}
+                        disabled={saving || locked}
                         placeholder="0"
                         className={inputClass + " max-w-24 text-right"}
                         value={value}
@@ -446,6 +486,26 @@ export default function ScoringPage() {
                 </div>
               );
             })}
+          </div>
+
+          <div className="space-y-2 border-t border-zinc-200 p-5 dark:border-zinc-800">
+            <label htmlFor="remark" className="text-sm font-medium">
+              Remarks (optional, only admins can see this)
+            </label>
+            <textarea
+              id="remark"
+              rows={3}
+              maxLength={500}
+              disabled={saving || locked}
+              className={inputClass}
+              value={remark}
+              onChange={(e) => {
+                setRemark(e.target.value);
+                setDirty(true);
+                setSuccess("");
+                setError("");
+              }}
+            />
           </div>
 
           <div className="space-y-4 border-t border-zinc-200 p-5 dark:border-zinc-800">
@@ -476,7 +536,7 @@ export default function ScoringPage() {
 
             <button
               type="submit"
-              disabled={!validMarks || busy || !dirty}
+              disabled={!validMarks || busy || !dirty || locked}
               className="w-full rounded-md bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
               {saving
