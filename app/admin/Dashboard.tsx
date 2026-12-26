@@ -132,6 +132,9 @@ export default function Dashboard() {
         <Link href="/admin/changes" className={secondaryButton}>
           Score changes
         </Link>
+        <Link href="/admin/share" className={secondaryButton}>
+          Share
+        </Link>
         <button
           type="button"
           disabled={saving}

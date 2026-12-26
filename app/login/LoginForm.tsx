@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { isSupabaseConfigured, getSupabase } from "@/lib/supabase";
+import { toEmail } from "@/lib/username";
 
 const inputClass =
   "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-100";
@@ -25,10 +26,10 @@ export default function LoginForm() {
     }
 
     setPending(true);
-    // Supabase needs an email, so the username "team" becomes "team@ldboard.test".
-    const name = username.trim();
-    const email = name.includes("@") ? name : `${name}@ldboard.test`;
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({
+      email: toEmail(username),
+      password,
+    });
     setPending(false);
 
     if (error) setMessage(error.message);

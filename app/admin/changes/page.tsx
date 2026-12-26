@@ -11,7 +11,7 @@ export default function ChangesPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Score Changes</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Who gave or changed each mark, newest first. This record can’t be edited.
+          Who gave or changed each mark, newest first. New ones appear by themselves. This record can’t be edited.
         </p>
       </div>
       <ChangesTable />

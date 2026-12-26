@@ -37,6 +37,7 @@ export default function LeaderboardClient({
 
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [rounds, setRounds] = useState<Round[]>([]);
+  const [accent, setAccent] = useState<string | null>(null);
   const [competitionName, setCompetitionName] = useState("Leaderboard");
   const [selectedRound, setSelectedRound] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>("All");
@@ -100,6 +101,7 @@ export default function LeaderboardClient({
       setError("");
       setRows((leaderboardData ?? []) as LeaderboardRow[]);
       setCompetitionName(competition.name);
+      setAccent(competition.accent);
       setRounds(availableRounds);
 
       setSelectedRound((currentRound) => {
@@ -214,7 +216,10 @@ export default function LeaderboardClient({
 
   return (
     <main className="space-y-6">
-      <div className="space-y-1">
+      <div
+        className={accent ? "space-y-1 border-l-4 pl-4" : "space-y-1"}
+        style={accent ? { borderColor: accent } : undefined}
+      >
         <p className="text-sm font-medium text-zinc-500">
           Public standings
         </p>
@@ -227,7 +232,7 @@ export default function LeaderboardClient({
           Competition leaderboard and team rankings
         </p>
 
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-zinc-500 print:hidden">
           {realtimeStatus}
         </p>
       </div>
@@ -251,7 +256,7 @@ export default function LeaderboardClient({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 print:hidden">
               {(["All", "Top 5", "Top 3"] as Filter[]).map((item) => (
                 <button
                   key={item}
@@ -265,6 +270,12 @@ export default function LeaderboardClient({
                   {item}
                 </button>
               ))}
+              <button
+                onClick={() => window.print()}
+                className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                Print / PDF
+              </button>
             </div>
 
             <select

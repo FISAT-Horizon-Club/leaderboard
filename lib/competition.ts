@@ -6,6 +6,7 @@ export type Competition = {
   status: string;
   current_round: number;
   is_public: boolean;
+  accent: string | null;
 };
 export type Round = {
   id: number;
@@ -22,7 +23,7 @@ export type Round = {
 export async function getCompetition(supabase: SupabaseClient, id?: number) {
   const competitions = supabase
     .from("competitions")
-    .select("id, name, status, current_round, is_public")
+    .select("id, name, status, current_round, is_public, accent")
     .order("opened_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(1);

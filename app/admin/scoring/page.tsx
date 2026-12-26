@@ -396,7 +396,7 @@ export default function ScoringPage() {
       {locked && !loading && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
           This round is locked because its teams have already been chosen. To
-          change marks, unlock it on the Qualify page.
+          change marks, an admin must unlock it on the Qualify page.
         </p>
       )}
 
@@ -490,7 +490,7 @@ export default function ScoringPage() {
 
           <div className="space-y-2 border-t border-zinc-200 p-5 dark:border-zinc-800">
             <label htmlFor="remark" className="text-sm font-medium">
-              Remarks (optional, only admins can see this)
+              Remarks (optional, only judges and admins can see this)
             </label>
             <textarea
               id="remark"

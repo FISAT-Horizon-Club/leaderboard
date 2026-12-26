@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { useRole } from "./AdminGuard";
 
 const links = [
   { href: "/admin", label: "Dashboard" },
@@ -10,17 +11,23 @@ const links = [
   { href: "/admin/scoring", label: "Scoring" },
   { href: "/admin/qualify", label: "Qualify" },
   { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/admin/judges", label: "Judges" },
   { href: "/admin/history", label: "History" },
   { href: "/admin/setup", label: "New Competition" },
 ] as const;
 
 export default function AdminNav() {
   const pathname = usePathname();
+  const role = useRole();
+  const visible =
+    role === "admin"
+      ? links
+      : links.filter((l) => l.href === "/admin/scoring" || l.href === "/leaderboard");
 
   return (
     <nav className="border-b border-zinc-200 dark:border-zinc-800">
       <ul className="flex flex-wrap items-center gap-1 text-sm">
-        {links.map((link) => {
+        {visible.map((link) => {
           const isActive =
             link.href === "/admin" ? pathname === "/admin" : pathname.startsWith(link.href);
           return (
