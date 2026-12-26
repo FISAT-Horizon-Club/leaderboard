@@ -1,11 +1,11 @@
 ﻿"use client";
 
 import { useEffect, useState } from "react";
+import { getCompetition } from "@/lib/competition";
 import { getSupabase } from "@/lib/supabase";
 
 type Round = {
   id: number;
-  competition_id: number;
   position: number;
   name: string;
   qualify_count: number | null;
@@ -83,15 +83,9 @@ export default function ScoringPage() {
       try {
         const supabase = database();
 
-        const { data, error } = await supabase
-          .from("rounds")
-          .select("id, competition_id, position, name, qualify_count")
-          .order("competition_id")
-          .order("position");
+        const { rounds } = await getCompetition(supabase);
 
-        if (error) throw new Error(error.message);
-
-        if (active) setRounds(data);
+        if (active) setRounds(rounds);
       } catch (err) {
         if (active) setError(errorMessage(err));
       } finally {

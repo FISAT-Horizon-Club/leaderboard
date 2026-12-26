@@ -1,0 +1,128 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { getCompetition, type Competition, type Round } from "@/lib/competition";
+import { getSupabase } from "@/lib/supabase";
+
+type Row = {
+  round_id: number;
+  team_name: string;
+  rank: number;
+  criteria_scored: number;
+  criteria_total: number;
+  status: "qualified" | "eliminated" | null;
+};
+type Overview = { competition: Competition; rounds: Round[]; rows: Row[] };
+
+async function loadOverview(): Promise<Overview> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured. Check .env.local.");
+  const { competition, rounds } = await getCompetition(supabase);
+  const { data, error } = await supabase
+    .from("leaderboard")
+    .select("round_id, team_name, rank, criteria_scored, criteria_total, status")
+    .eq("competition_id", competition.id)
+    .order("rank");
+  if (error) throw new Error(error.message);
+  return { competition, rounds, rows: data };
+}
+
+export default function Dashboard() {
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadOverview()
+      .then(setOverview)
+      .catch((error: Error) => setError(error.message));
+  }, []);
+
+  if (error) {
+    return (
+      <div className="space-y-3 text-sm">
+        <p role="alert" className="text-red-700 dark:text-red-400">
+          {error}
+        </p>
+        <Link href="/admin/setup" className="underline">
+          Set up a competition
+        </Link>
+      </div>
+    );
+  }
+  if (!overview) return <p className="text-sm text-zinc-500">Loading…</p>;
+
+  const { competition, rounds, rows } = overview;
+  const round = rounds.find((r) => r.position === competition.current_round);
+  const inRound = (r: Round) => rows.filter((row) => row.round_id === r.id);
+  const isScored = (row: Row) => row.criteria_total > 0 && row.criteria_scored === row.criteria_total;
+
+  const current = round ? inRound(round) : [];
+  const scored = current.filter(isScored).length;
+  const finished = competition.status === "finished";
+  const isFinal = round?.position === rounds.length;
+
+  let next = { href: "/admin/scoring", label: "Enter scores" };
+  if (finished) next = { href: "/leaderboard", label: "See the results" };
+  else if (current.length === 0) next = { href: "/admin/teams", label: "Add teams" };
+  else if (scored === current.length)
+    next = { href: "/admin/qualify", label: isFinal ? "Announce winners" : "Choose who moves on" };
+
+  const details = [
+    { label: "Competition", value: competition.name },
+    { label: "Status", value: finished ? "Finished" : "Active" },
+    { label: "Current round", value: round ? `${round.name} (${round.position} of ${rounds.length})` : "-" },
+    { label: "Teams scored in this round", value: `${scored} of ${current.length}` },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <dl className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        {details.map((detail) => (
+          <div
+            key={detail.label}
+            className="flex items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 last:border-b-0 dark:border-zinc-800"
+          >
+            <dt className="text-sm text-zinc-600 dark:text-zinc-400">{detail.label}</dt>
+            <dd className="text-right text-sm font-medium">{detail.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <Link
+        href={next.href}
+        className="inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+      >
+        Next: {next.label}
+      </Link>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-medium">Rounds</h2>
+        <ol className="grid gap-3 sm:grid-cols-3">
+          {rounds.map((r) => {
+            const teams = inRound(r);
+            const through = teams.filter((row) => row.status === "qualified");
+            const last = r.position === rounds.length;
+            return (
+              <li
+                key={r.id}
+                className="space-y-1 rounded-lg border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <p className="font-medium">{r.name}</p>
+                <p className="text-zinc-600 dark:text-zinc-400">
+                  {teams.length === 0 ? "No teams yet" : `${teams.length} teams`}
+                </p>
+                {through.length > 0 && (
+                  <p className="text-emerald-700 dark:text-emerald-400">
+                    {last ? "Winners: " : "Moved on: "}
+                    {through.map((row) => row.team_name).join(", ")}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
+  );
+}
