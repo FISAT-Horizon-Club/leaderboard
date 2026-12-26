@@ -11,7 +11,7 @@ export default function LoginPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Login</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Sign in with your username and password.
+          For admins and judges.
         </p>
       </div>
       <LoginForm />

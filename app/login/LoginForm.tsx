@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { isSupabaseConfigured, getSupabase } from "@/lib/supabase";
 
@@ -7,7 +8,8 @@ const inputClass =
   "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-100";
 
 export default function LoginForm() {
-  const [username, setUsername] = useState("");
+  const router = useRouter();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -23,10 +25,11 @@ export default function LoginForm() {
     }
 
     setPending(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: username, password });
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     setPending(false);
 
-    setMessage(error ? error.message : "Signed in. (Auth wiring is still a placeholder.)");
+    if (error) setMessage(error.message);
+    else router.push("/admin");
   }
 
   return (
@@ -39,17 +42,17 @@ export default function LoginForm() {
       )}
 
       <div className="space-y-1">
-        <label htmlFor="username" className="text-sm font-medium">
-          Username
+        <label htmlFor="email" className="text-sm font-medium">
+          Email
         </label>
         <input
-          id="username"
-          name="username"
-          type="text"
+          id="email"
+          name="email"
+          type="email"
           autoComplete="username"
           required
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           className={inputClass}
         />
       </div>
@@ -79,11 +82,6 @@ export default function LoginForm() {
       </button>
 
       {message && <p className="text-sm text-zinc-600 dark:text-zinc-400">{message}</p>}
-
-      <p className="text-xs text-zinc-500 dark:text-zinc-500">
-        Note: Supabase Auth authenticates with email addresses, so the username field will expect
-        an email once auth is fully wired up.
-      </p>
     </form>
   );
 }

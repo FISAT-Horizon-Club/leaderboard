@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { getCompetition } from "@/lib/competition";
 import { getSupabase } from "@/lib/supabase";
 
 type LeaderboardRow = {
@@ -51,10 +52,22 @@ export default function LeaderboardClient() {
     const supabase = supabaseClient;
 
     async function loadLeaderboard() {
+      let current;
+      try {
+        current = await getCompetition(supabase);
+      } catch (err) {
+        setError((err as Error).message);
+        setLoading(false);
+        return;
+      }
+
+      const { competition, rounds: availableRounds } = current;
+
       const { data: leaderboardData, error: leaderboardError } =
         await supabase
           .from("leaderboard")
           .select("*")
+          .eq("competition_id", competition.id)
           .order("rank", { ascending: true });
 
       if (leaderboardError) {
@@ -64,40 +77,8 @@ export default function LeaderboardClient() {
       }
 
       setError("");
-
-      const leaderboardRows = (leaderboardData ?? []) as LeaderboardRow[];
-      setRows(leaderboardRows);
-
-      const competitionId = leaderboardRows[0]?.competition_id;
-
-      if (!competitionId) {
-        setLoading(false);
-        return;
-      }
-
-      const { data: competition, error: competitionError } = await supabase
-        .from("competitions")
-        .select("name")
-        .eq("id", competitionId)
-        .single();
-
-      if (!competitionError && competition?.name) {
-        setCompetitionName(competition.name);
-      }
-
-      const { data: roundsData, error: roundsError } = await supabase
-        .from("rounds")
-        .select("id, name, position, qualify_count")
-        .eq("competition_id", competitionId)
-        .order("position", { ascending: true });
-
-      if (roundsError) {
-        setError(roundsError.message);
-        setLoading(false);
-        return;
-      }
-
-      const availableRounds = (roundsData ?? []) as Round[];
+      setRows((leaderboardData ?? []) as LeaderboardRow[]);
+      setCompetitionName(competition.name);
       setRounds(availableRounds);
 
       setSelectedRound((currentRound) => {
@@ -105,7 +86,11 @@ export default function LeaderboardClient() {
           return currentRound;
         }
 
-        return availableRounds[0]?.id ?? null;
+        // Open the round that is being judged now.
+        const active = availableRounds.find(
+          (round) => round.position === competition.current_round
+        );
+        return (active ?? availableRounds[0])?.id ?? null;
       });
 
       setLoading(false);
@@ -173,6 +158,10 @@ export default function LeaderboardClient() {
   const selectedRoundInfo = rounds.find(
     (round) => round.id === selectedRound
   );
+
+  const isFinal =
+    selectedRoundInfo !== undefined &&
+    selectedRoundInfo.position === rounds.length;
 
   const filteredRows = useMemo(() => {
     const roundRows = rows
@@ -251,8 +240,9 @@ export default function LeaderboardClient() {
 
           {selectedRoundInfo?.qualify_count && (
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              Top {selectedRoundInfo.qualify_count} teams qualify for the
-              next round.
+              {isFinal
+                ? `Top ${selectedRoundInfo.qualify_count} teams win. The final is ranked by the total of all rounds.`
+                : `Top ${selectedRoundInfo.qualify_count} teams qualify for the next round.`}
             </p>
           )}
 
@@ -302,8 +292,10 @@ export default function LeaderboardClient() {
                       {row.cumulative_score}
                     </td>
 
-                    <td className="px-5 py-4 text-right text-zinc-500">
-                      {row.status || "—"}
+                    <td className="px-5 py-4 text-right capitalize text-zinc-500">
+                      {isFinal && row.status === "qualified"
+                        ? "🏆 Winner"
+                        : row.status || "—"}
                     </td>
                   </tr>
                 ))}
