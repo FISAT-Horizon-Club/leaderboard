@@ -1,0 +1,334 @@
+
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
+
+type LeaderboardRow = {
+  competition_id: number;
+  round_id: number;
+  round_name: string;
+  team_id: number;
+  team_name: string;
+  round_score: number;
+  criteria_scored: number;
+  criteria_total: number;
+  cumulative_score: number;
+  rank: number;
+  status: string | null;
+};
+
+type Round = {
+  id: number;
+  name: string;
+  position: number;
+  qualify_count: number | null;
+};
+
+type Filter = "All" | "Top 5" | "Top 3";
+
+export default function LeaderboardClient() {
+  const supabaseClient = getSupabase();
+
+  const [rows, setRows] = useState<LeaderboardRow[]>([]);
+  const [rounds, setRounds] = useState<Round[]>([]);
+  const [competitionName, setCompetitionName] = useState("Leaderboard");
+  const [selectedRound, setSelectedRound] = useState<number | null>(null);
+  const [filter, setFilter] = useState<Filter>("All");
+  const [loading, setLoading] = useState(Boolean(supabaseClient));
+  const [error, setError] = useState(
+    supabaseClient ? "" : "Supabase is not configured."
+  );
+  const [realtimeStatus, setRealtimeStatus] = useState(
+    supabaseClient
+      ? "Connecting to live updates..."
+      : "Live updates unavailable"
+  );
+
+  useEffect(() => {
+    if (!supabaseClient) return;
+
+    const supabase = supabaseClient;
+
+    async function loadLeaderboard() {
+      const { data: leaderboardData, error: leaderboardError } =
+        await supabase
+          .from("leaderboard")
+          .select("*")
+          .order("rank", { ascending: true });
+
+      if (leaderboardError) {
+        setError(leaderboardError.message);
+        setLoading(false);
+        return;
+      }
+
+      setError("");
+
+      const leaderboardRows = (leaderboardData ?? []) as LeaderboardRow[];
+      setRows(leaderboardRows);
+
+      const competitionId = leaderboardRows[0]?.competition_id;
+
+      if (!competitionId) {
+        setLoading(false);
+        return;
+      }
+
+      const { data: competition, error: competitionError } = await supabase
+        .from("competitions")
+        .select("name")
+        .eq("id", competitionId)
+        .single();
+
+      if (!competitionError && competition?.name) {
+        setCompetitionName(competition.name);
+      }
+
+      const { data: roundsData, error: roundsError } = await supabase
+        .from("rounds")
+        .select("id, name, position, qualify_count")
+        .eq("competition_id", competitionId)
+        .order("position", { ascending: true });
+
+      if (roundsError) {
+        setError(roundsError.message);
+        setLoading(false);
+        return;
+      }
+
+      const availableRounds = (roundsData ?? []) as Round[];
+      setRounds(availableRounds);
+
+      setSelectedRound((currentRound) => {
+        if (availableRounds.some((round) => round.id === currentRound)) {
+          return currentRound;
+        }
+
+        return availableRounds[0]?.id ?? null;
+      });
+
+      setLoading(false);
+    }
+
+    // Load the leaderboard when the page first opens.
+    void loadLeaderboard();
+
+    // Listen for database changes and refresh the leaderboard view.
+    const channel = supabase
+      .channel("public-leaderboard-updates")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "scores",
+        },
+        () => {
+          void loadLeaderboard();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "round_results",
+        },
+        () => {
+          void loadLeaderboard();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "rounds",
+        },
+        () => {
+          void loadLeaderboard();
+        }
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          setRealtimeStatus("Live updates connected");
+        } else if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          setRealtimeStatus("Live updates unavailable");
+        } else {
+          setRealtimeStatus("Connecting to live updates...");
+        }
+      });
+
+    // Remove the subscription when the page component unmounts.
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [supabaseClient]);
+
+  const selectedRoundInfo = rounds.find(
+    (round) => round.id === selectedRound
+  );
+
+  const filteredRows = useMemo(() => {
+    const roundRows = rows
+      .filter((row) => row.round_id === selectedRound)
+      .sort((a, b) => a.rank - b.rank);
+
+    if (filter === "Top 5") return roundRows.filter((row) => row.rank <= 5);
+    if (filter === "Top 3") return roundRows.filter((row) => row.rank <= 3);
+
+    return roundRows;
+  }, [rows, selectedRound, filter]);
+
+  return (
+    <main className="space-y-6">
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-zinc-500">
+          Public standings
+        </p>
+
+        <h1 className="text-3xl font-bold tracking-tight">
+          {competitionName}
+        </h1>
+
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          Competition leaderboard and team rankings
+        </p>
+
+        <p className="text-xs text-zinc-500">
+          {realtimeStatus}
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-xl border border-zinc-200 p-8 text-center text-sm text-zinc-500 dark:border-zinc-800">
+          Loading leaderboard...
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap gap-2">
+              {(["All", "Top 5", "Top 3"] as Filter[]).map((item) => (
+                <button
+                  key={item}
+                  onClick={() => setFilter(item)}
+                  className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                    filter === item
+                      ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
+                      : "border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={selectedRound ?? ""}
+              onChange={(event) =>
+                setSelectedRound(Number(event.target.value))
+              }
+              className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            >
+              {rounds.map((round) => (
+                <option key={round.id} value={round.id}>
+                  {round.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selectedRoundInfo?.qualify_count && (
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Top {selectedRoundInfo.qualify_count} teams qualify for the
+              next round.
+            </p>
+          )}
+
+          <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+            <table className="w-full min-w-[650px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
+                  <th className="px-5 py-4 font-semibold">Rank</th>
+                  <th className="px-5 py-4 font-semibold">Team</th>
+                  <th className="px-5 py-4 text-right font-semibold">
+                    Round score
+                  </th>
+                  <th className="px-5 py-4 text-right font-semibold">
+                    Cumulative
+                  </th>
+                  <th className="px-5 py-4 text-right font-semibold">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredRows.map((row) => (
+                  <tr
+                    key={`${row.round_id}-${row.team_id}`}
+                    className="border-b border-zinc-100 last:border-0 dark:border-zinc-800"
+                  >
+                    <td className="px-5 py-4 font-semibold tabular-nums">
+                      {row.rank === 1
+                        ? "🥇"
+                        : row.rank === 2
+                          ? "🥈"
+                          : row.rank === 3
+                            ? "🥉"
+                            : `#${row.rank}`}
+                    </td>
+
+                    <td className="px-5 py-4 font-medium">
+                      {row.team_name}
+                    </td>
+
+                    <td className="px-5 py-4 text-right tabular-nums">
+                      {row.round_score}
+                    </td>
+
+                    <td className="px-5 py-4 text-right tabular-nums">
+                      {row.cumulative_score}
+                    </td>
+
+                    <td className="px-5 py-4 text-right text-zinc-500">
+                      {row.status || "—"}
+                    </td>
+                  </tr>
+                ))}
+
+                {filteredRows.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-5 py-12 text-center text-zinc-500"
+                    >
+                      No leaderboard results are available for this round yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="text-xs text-zinc-500">
+            Showing {filteredRows.length} of{" "}
+            {rows.filter((row) => row.round_id === selectedRound).length} teams
+            in {selectedRoundInfo?.name ?? "this round"}.
+          </p>
+        </>
+      )}
+    </main>
+  );
+}
