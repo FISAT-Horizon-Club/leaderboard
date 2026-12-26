@@ -36,9 +36,17 @@ export default function ChangesTable() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadChanges()
-      .then(setChanges)
-      .catch((error: Error) => setError(error.message));
+    const load = () =>
+      loadChanges()
+        .then((changes) => {
+          setChanges(changes);
+          setError(null);
+        })
+        .catch((error: Error) => setError(error.message));
+    load();
+    // Check again every 5 seconds, to follow the judges while they work.
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
   }, []);
 
   if (error) {
