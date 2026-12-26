@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { getCompetition } from "@/lib/competition";
 import { getSupabase } from "@/lib/supabase";
 
-type Criterion = { name: string; max: string };
-type RoundInput = { name: string; count: string; criteria: Criterion[] };
+// An id means it is already saved in the database.
+type Criterion = { id?: number; name: string; max: string };
+type RoundInput = { id?: number; name: string; count: string; criteria: Criterion[] };
 
 const newRound = (name: string, count: string): RoundInput => ({
   name,
@@ -21,12 +23,69 @@ const inputClass =
 const smallButton =
   "rounded-md border border-zinc-300 px-3 py-2 text-sm transition-colors hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800";
 
-export default function SetupForm() {
+/** Reads a saved competition into the form. */
+async function loadForm(id: number | undefined, keepIds: boolean) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured. Check .env.local.");
+  const { competition, rounds } = await getCompetition(supabase, id);
+  const { data: criteria, error } = await supabase
+    .from("criteria")
+    .select("id, round_id, name, max_marks")
+    .in(
+      "round_id",
+      rounds.map((r) => r.id),
+    )
+    .order("id");
+  if (error) throw new Error(error.message);
+  return {
+    id: competition.id,
+    name: competition.name,
+    rounds: rounds.map((r) => ({
+      id: keepIds ? r.id : undefined,
+      name: r.name,
+      count: String(r.qualify_count ?? 3),
+      criteria: criteria
+        .filter((c) => c.round_id === r.id)
+        .map((c) => ({
+          id: keepIds ? (c.id as number) : undefined,
+          name: String(c.name),
+          max: String(c.max_marks),
+        })),
+    })),
+  };
+}
+
+/** Used for a new competition, and for editing the one that is open. */
+export default function SetupForm({
+  mode,
+  copyFrom,
+}: {
+  mode: "create" | "edit";
+  copyFrom?: number;
+}) {
+  const editing = mode === "edit";
+  const needsLoading = editing || copyFrom !== undefined;
   const router = useRouter();
   const [name, setName] = useState("");
   const [rounds, setRounds] = useState([newRound("Round 1", "5"), newRound("Final", "3")]);
+  const [competitionId, setCompetitionId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(needsLoading);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (!needsLoading) return;
+    loadForm(copyFrom, editing)
+      .then((saved) => {
+        if (editing) {
+          setCompetitionId(saved.id);
+          setName(saved.name);
+        }
+        setRounds(saved.rounds);
+        setLoading(false);
+      })
+      .catch((error: Error) => setError(error.message));
+  }, [copyFrom, editing, needsLoading]);
 
   function updateRound(index: number, change: Partial<RoundInput>) {
     setRounds((all) => all.map((r, i) => (i === index ? { ...r, ...change } : r)));
@@ -45,21 +104,35 @@ export default function SetupForm() {
     event.preventDefault();
     const supabase = getSupabase();
     if (!supabase) return setError("Supabase is not configured. Check .env.local.");
-    if (!window.confirm(`Create “${name.trim()}”? The website will switch to it.`)) return;
+    if (!editing && !window.confirm(`Create “${name.trim()}”? The website will switch to it.`)) return;
 
     setPending(true);
     setError(null);
-    const { error } = await supabase.rpc("create_competition", {
+    const values = {
       p_name: name,
       p_rounds: rounds.map((r) => ({
+        id: r.id,
         name: r.name.trim(),
         qualify_count: Number(r.count),
-        criteria: r.criteria.map((c) => ({ name: c.name.trim(), max_marks: Number(c.max) })),
+        criteria: r.criteria.map((c) => ({ id: c.id, name: c.name.trim(), max_marks: Number(c.max) })),
       })),
-    });
+    };
+    const { error } = editing
+      ? await supabase.rpc("update_competition", { p_id: competitionId, ...values })
+      : await supabase.rpc("create_competition", values);
     setPending(false);
     if (error) setError(error.message);
-    else router.push("/admin/teams");
+    else router.push(editing ? "/admin" : "/admin/teams");
+  }
+
+  if (loading) {
+    return error ? (
+      <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        {error}
+      </p>
+    ) : (
+      <p className="text-sm text-zinc-500">Loading…</p>
+    );
   }
 
   return (
@@ -181,7 +254,7 @@ export default function SetupForm() {
           disabled={pending}
           className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
         >
-          {pending ? "Creating…" : "Create Competition"}
+          {pending ? "Saving…" : editing ? "Save Changes" : "Create Competition"}
         </button>
       </div>
 

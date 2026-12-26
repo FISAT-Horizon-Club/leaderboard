@@ -15,16 +15,21 @@ export type Round = {
   is_locked: boolean;
 };
 
-/** The newest competition and its rounds. Every page uses this one. */
-export async function getCompetition(supabase: SupabaseClient) {
-  const { data: competition, error } = await supabase
+/**
+ * A competition and its rounds. Without an id, this is the one that was
+ * opened last, which is what every page shows.
+ */
+export async function getCompetition(supabase: SupabaseClient, id?: number) {
+  const competitions = supabase
     .from("competitions")
     .select("id, name, status, current_round, is_public")
+    .order("opened_at", { ascending: false })
     .order("id", { ascending: false })
-    .limit(1)
+    .limit(1);
+  const { data: competition, error } = await (id ? competitions.eq("id", id) : competitions)
     .maybeSingle<Competition>();
   if (error) throw new Error(error.message);
-  if (!competition) throw new Error("There is no competition yet.");
+  if (!competition) throw new Error(id ? "That competition wasn’t found." : "There is no competition yet.");
 
   const { data: rounds, error: roundsError } = await supabase
     .from("rounds")

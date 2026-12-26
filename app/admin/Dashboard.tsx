@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { exportResults } from "@/lib/exportResults";
 import { getCompetition, type Competition, type Round } from "@/lib/competition";
 import { getSupabase } from "@/lib/supabase";
 
@@ -13,6 +14,9 @@ type Row = {
   criteria_total: number;
   status: "qualified" | "eliminated" | null;
 };
+const secondaryButton =
+  "rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium transition-colors hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800";
+
 type Overview = { competition: Competition; rounds: Round[]; rows: Row[] };
 
 async function loadOverview(): Promise<Overview> {
@@ -118,9 +122,25 @@ export default function Dashboard() {
           type="button"
           disabled={saving}
           onClick={() => setVisible(competition, !competition.is_public)}
-          className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium transition-colors hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          className={secondaryButton}
         >
           {competition.is_public ? "Hide leaderboard" : "Show leaderboard"}
+        </button>
+        <Link href="/admin/edit" className={secondaryButton}>
+          Edit competition
+        </Link>
+        <Link href="/admin/changes" className={secondaryButton}>
+          Score changes
+        </Link>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() =>
+            exportResults(getSupabase()!, competition).catch((e: Error) => window.alert(e.message))
+          }
+          className={secondaryButton}
+        >
+          Export results
         </button>
       </div>
 

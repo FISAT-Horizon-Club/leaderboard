@@ -1,64 +1,67 @@
 # LDBoard
 
-Starter boilerplate for a **Leaderboard + Judging System**. This is only the project skeleton —
-no judging, scoring, rounds logic, roles, or database schema yet.
+Judging and a live leaderboard for events with several rounds. Judges enter marks, teams are
+ranked, and the best teams move on until the winners are announced.
 
-## Stack
+Built with Next.js (App Router), TypeScript, Tailwind CSS and Supabase.
 
-- Next.js (App Router) + TypeScript
-- Tailwind CSS
-- Supabase (client utility only, no schema yet)
+## What it does
 
-## Getting Started
+- **Public:** live leaderboard with rounds, scores, status and Top 5 / Top 3 filters
+- **Judging:** marks for each criterion, checked against the maximum, plus private remarks
+- **Shortlisting:** Top N is chosen automatically, and the admin can change the choice
+- **Locking:** a round's marks can't change after its teams are chosen, unless it is unlocked
+- **Competitions:** any number of rounds and criteria, editing, history and export
+- **Safety:** only admins can change data, and every score change is recorded
 
-```bash
-npm install
-cp .env.example .env.local   # then fill in your Supabase project URL + anon key
-npm run dev
-```
+## How ranking works
 
-Open [http://localhost:3000](http://localhost:3000).
+- Each round is ranked by that round's score.
+- The final is ranked by the total of all rounds.
+- Teams with equal scores share a rank.
+
+## Setup
+
+1. Create a Supabase project and turn off public sign-ups.
+2. In the SQL Editor, run these files from `supabase/` in order:
+   `schema.sql`, `update-1.sql`, `update-2.sql`, `update-3.sql`.
+   Run `seed.sql` as well if you want sample data.
+3. Under Authentication > Users, add a user. Then make every user an admin:
+
+   ```sql
+   insert into admins select id from auth.users on conflict do nothing;
+   ```
+
+4. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key.
+5. Start the website:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+Open http://localhost:3000. A user added as `team@ldboard.test` can log in as `team`.
 
 ## Pages
 
-| Route            | Description                                |
-| ---------------- | ------------------------------------------ |
-| `/`              | Home                                       |
-| `/login`         | Username/password login UI                 |
-| `/admin`         | Admin dashboard placeholder                |
-| `/admin/setup`   | Competition setup placeholder               |
-| `/leaderboard`   | Public leaderboard placeholder             |
+| Route | What it is for |
+| --- | --- |
+| `/` | Home |
+| `/leaderboard` | Public leaderboard |
+| `/login` | Admin login |
+| `/admin` | Dashboard: current round and what to do next |
+| `/admin/teams` | Add and delete teams |
+| `/admin/scoring` | Enter marks and remarks |
+| `/admin/qualify` | Choose who moves on, announce winners, unlock a round |
+| `/admin/history` | Open, export, reuse or delete competitions |
+| `/admin/setup` | New competition |
+| `/admin/edit` | Edit the open competition |
+| `/admin/changes` | Record of score changes |
 
-## Scripts
+## Checks
 
 ```bash
-npm run dev        # start dev server
-npm run build      # production build
-npm run lint       # eslint
-npm run typecheck  # tsc --noEmit
-```
-
-## Structure
-
-```text
-app/
-├── layout.tsx
-├── page.tsx
-├── login/
-│   ├── page.tsx
-│   └── LoginForm.tsx
-├── admin/
-│   ├── layout.tsx
-│   ├── page.tsx
-│   └── setup/
-│       ├── page.tsx
-│       └── SetupForm.tsx
-└── leaderboard/
-    └── page.tsx
-components/
-├── AdminNav.tsx
-└── Navbar.tsx
-lib/
-└── supabase.ts
-.env.example
+npm run lint
+npm run typecheck
+npm run build
 ```

@@ -10,6 +10,7 @@ const links = [
   { href: "/admin/scoring", label: "Scoring" },
   { href: "/admin/qualify", label: "Qualify" },
   { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/admin/history", label: "History" },
   { href: "/admin/setup", label: "New Competition" },
 ] as const;
 
