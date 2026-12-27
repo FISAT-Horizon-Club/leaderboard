@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getCompetition } from "@/lib/competition";
 import { getSupabase } from "@/lib/supabase";
 
@@ -65,6 +65,7 @@ export default function ScoringPage() {
   const [criteria, setCriteria] = useState<Criterion[]>([]);
 
   const [round, setRound] = useState<Round | null>(null);
+  const [notStarted, setNotStarted] = useState(false);
   const [teamId, setTeamId] = useState("");
 
   const [marks, setMarks] = useState<Record<number, string>>({});
@@ -78,31 +79,11 @@ export default function ScoringPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  useEffect(() => {
-    let active = true;
-
-    async function loadRounds() {
-      try {
-        const supabase = database();
-
-        const { rounds } = await getCompetition(supabase);
-
-        if (active) setRounds(rounds);
-      } catch (err) {
-        if (active) setError(errorMessage(err));
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    loadRounds();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  function clearScores() {
+  // Shows a round with its teams and criteria.
+  const openRound = useCallback(async (selected: Round | null) => {
+    setRound(selected);
+    setTeams([]);
+    setCriteria([]);
     setTeamId("");
     setMarks({});
     setRemark("");
@@ -110,22 +91,6 @@ export default function ScoringPage() {
     setDirty(false);
     setError("");
     setSuccess("");
-  }
-
-  function canChangeSelection() {
-    return !dirty || window.confirm("Discard unsaved marks?");
-  }
-
-  async function handleRoundChange(value: string) {
-    if (!canChangeSelection()) return;
-
-    const selected =
-      rounds.find((r) => r.id === Number(value)) ?? null;
-
-    setRound(selected);
-    setTeams([]);
-    setCriteria([]);
-    clearScores();
 
     if (!selected) return;
 
@@ -155,6 +120,58 @@ export default function ScoringPage() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadRounds() {
+      try {
+        const supabase = database();
+
+        const { competition, rounds } = await getCompetition(supabase);
+
+        if (!active) return;
+
+        setRounds(rounds);
+        setNotStarted(competition.status === "setup");
+
+        // Start on the round that is being judged now.
+        await openRound(
+          rounds.find((r) => r.position === competition.current_round) ?? null
+        );
+      } catch (err) {
+        if (active) setError(errorMessage(err));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadRounds();
+
+    return () => {
+      active = false;
+    };
+  }, [openRound]);
+
+  function clearScores() {
+    setTeamId("");
+    setMarks({});
+    setRemark("");
+    setEditing(false);
+    setDirty(false);
+    setError("");
+    setSuccess("");
+  }
+
+  function canChangeSelection() {
+    return !dirty || window.confirm("Discard unsaved marks?");
+  }
+
+  async function handleRoundChange(value: string) {
+    if (!canChangeSelection()) return;
+
+    await openRound(rounds.find((r) => r.id === Number(value)) ?? null);
   }
 
   async function handleTeamChange(value: string) {
@@ -320,6 +337,7 @@ export default function ScoringPage() {
 
   const busy = loading || saving;
   const locked = round?.is_locked ?? false;
+  const closed = locked || notStarted;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -393,6 +411,13 @@ export default function ScoringPage() {
         </p>
       )}
 
+      {notStarted && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          The competition hasn&apos;t started yet. After an admin starts it on
+          the Dashboard, refresh this page to give marks.
+        </p>
+      )}
+
       {locked && !loading && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
           This round is locked because its teams have already been chosen. To
@@ -463,7 +488,7 @@ export default function ScoringPage() {
                         max={c.max_marks}
                         step="any"
                         required
-                        disabled={saving || locked}
+                        disabled={saving || closed}
                         placeholder="0"
                         className={inputClass + " max-w-24 text-right"}
                         value={value}
@@ -496,7 +521,7 @@ export default function ScoringPage() {
               id="remark"
               rows={3}
               maxLength={500}
-              disabled={saving || locked}
+              disabled={saving || closed}
               className={inputClass}
               value={remark}
               onChange={(e) => {
@@ -536,7 +561,7 @@ export default function ScoringPage() {
 
             <button
               type="submit"
-              disabled={!validMarks || busy || !dirty || locked}
+              disabled={!validMarks || busy || !dirty || closed}
               className="w-full rounded-md bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
               {saving
