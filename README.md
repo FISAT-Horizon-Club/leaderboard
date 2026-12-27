@@ -8,6 +8,7 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS and Supabase.
 ## What it does
 
 - **Public:** live leaderboard with rounds, scores, status and Top 5 / Top 3 filters
+- **Stages:** Setup, Active and Finished. Judging opens when the admin starts the competition
 - **Judging:** marks for each criterion, checked against the maximum, plus private remarks
 - **Shortlisting:** Top N is chosen automatically, and the admin can change the choice
 - **Locking:** a round's marks can't change after its teams are chosen, unless it is unlocked
@@ -26,7 +27,8 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS and Supabase.
 
 1. Create a Supabase project and turn off public sign-ups.
 2. In the SQL Editor, run these files from `supabase/` in order:
-   `schema.sql`, `update-1.sql`, `update-2.sql`, `update-3.sql`, `update-4.sql`.
+   `schema.sql`, `update-1.sql`, `update-2.sql`, `update-3.sql`, `update-4.sql`,
+   `update-5.sql`.
    Run `seed.sql` as well if you want sample data.
 3. Under Authentication > Users, add a user. Then make that user the admin:
 

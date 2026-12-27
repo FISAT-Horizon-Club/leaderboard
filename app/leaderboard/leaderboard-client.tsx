@@ -6,6 +6,7 @@ import { getCompetition } from "@/lib/competition";
 import { getSupabase } from "@/lib/supabase";
 
 type LeaderboardRow = {
+  position: number;
   competition_id: number;
   round_id: number;
   round_name: string;
@@ -42,6 +43,7 @@ export default function LeaderboardClient({
   const [selectedRound, setSelectedRound] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>("All");
   const [loading, setLoading] = useState(Boolean(supabaseClient));
+  const [notStarted, setNotStarted] = useState(false);
   const [hidden, setHidden] = useState<"no" | "admin" | "public">("no");
   const [error, setError] = useState(
     supabaseClient ? "" : "Supabase is not configured."
@@ -102,6 +104,7 @@ export default function LeaderboardClient({
       setRows((leaderboardData ?? []) as LeaderboardRow[]);
       setCompetitionName(competition.name);
       setAccent(competition.accent);
+      setNotStarted(competition.status === "setup");
       setRounds(availableRounds);
 
       setSelectedRound((currentRound) => {
@@ -153,6 +156,17 @@ export default function LeaderboardClient({
           event: "*",
           schema: "public",
           table: "rounds",
+        },
+        () => {
+          void loadLeaderboard();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "competitions",
         },
         () => {
           void loadLeaderboard();
@@ -252,6 +266,14 @@ export default function LeaderboardClient({
       {loading ? (
         <div className="rounded-xl border border-zinc-200 p-8 text-center text-sm text-zinc-500 dark:border-zinc-800">
           Loading leaderboard...
+        </div>
+      ) : notStarted ? (
+        <div className="rounded-xl border border-zinc-200 p-8 text-center dark:border-zinc-800">
+          <p className="font-medium">The competition hasn&apos;t started yet.</p>
+          <p className="mt-1 text-sm text-zinc-500">
+            {rows.filter((row) => row.position === 1).length} teams are taking
+            part. Rankings will appear here when it starts.
+          </p>
         </div>
       ) : (
         <>

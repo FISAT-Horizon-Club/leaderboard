@@ -14,6 +14,8 @@ type Row = {
   criteria_total: number;
   status: "qualified" | "eliminated" | null;
 };
+const primaryButton =
+  "rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
 const secondaryButton =
   "rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium transition-colors hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800";
 
@@ -59,6 +61,14 @@ export default function Dashboard() {
     );
   }
 
+  async function start(competition: Competition) {
+    setSaving(true);
+    const { error } = await getSupabase()!.rpc("start_competition", { p_id: competition.id });
+    setSaving(false);
+    if (error) return window.alert(error.message);
+    setOverview((old) => old && { ...old, competition: { ...old.competition, status: "active" } });
+  }
+
   if (error) {
     return (
       <div className="space-y-3 text-sm">
@@ -81,17 +91,19 @@ export default function Dashboard() {
   const current = round ? inRound(round) : [];
   const scored = current.filter(isScored).length;
   const finished = competition.status === "finished";
+  const inSetup = competition.status === "setup";
+  const canStart = inSetup && current.length >= 2;
   const isFinal = round?.position === rounds.length;
 
   let next = { href: "/admin/scoring", label: "Enter scores" };
   if (finished) next = { href: "/leaderboard", label: "See the results" };
-  else if (current.length === 0) next = { href: "/admin/teams", label: "Add teams" };
+  else if (current.length === 0 || inSetup) next = { href: "/admin/teams", label: "Add teams" };
   else if (scored === current.length)
     next = { href: "/admin/qualify", label: isFinal ? "Announce winners" : "Choose who moves on" };
 
   const details = [
     { label: "Competition", value: competition.name },
-    { label: "Status", value: finished ? "Finished" : "Active" },
+    { label: "Status", value: finished ? "Finished" : inSetup ? "Setup" : "Active" },
     { label: "Current round", value: round ? `${round.name} (${round.position} of ${rounds.length})` : "-" },
     { label: "Teams scored in this round", value: `${scored} of ${current.length}` },
     { label: "Public leaderboard", value: competition.is_public ? "Visible to everyone" : "Hidden" },
@@ -111,13 +123,29 @@ export default function Dashboard() {
         ))}
       </dl>
 
+      {inSetup && (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          {canStart
+            ? `${current.length} teams are ready. Judges can give marks after you start.`
+            : "Add at least 2 teams, then start the competition."}
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-3">
-        <Link
-          href={next.href}
-          className="inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-        >
-          Next: {next.label}
-        </Link>
+        {canStart ? (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => start(competition)}
+            className={primaryButton}
+          >
+            Start competition
+          </button>
+        ) : (
+          <Link href={next.href} className={primaryButton}>
+            Next: {next.label}
+          </Link>
+        )}
         <button
           type="button"
           disabled={saving}
